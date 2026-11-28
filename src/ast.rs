@@ -29,14 +29,6 @@ pub enum Statement {
     },
     Break,
     Continue,
-    Unfunction {
-        name: String,
-        return_count: usize,
-        body: Option<Vec<Statement>>,
-    },
-    Call {
-        name: String,
-    },
     Assignment {
         name: String,
         value: Expression,

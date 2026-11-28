@@ -1,6 +1,6 @@
 use crate::{
     ast::{Expression, Program, Statement},
-    token::{Token, Value},
+    token::Token,
 };
 
 pub struct Parser {
@@ -31,9 +31,6 @@ impl Parser {
             Token::While => self.parse_while(),
             Token::Break => self.parse_break(),
             Token::Continue => self.parse_continue(),
-            Token::Ufn => self.parse_ufn(false),
-            Token::Call => self.parse_call(),
-            Token::Extern => self.parse_ufn(true),
             Token::Name(_) => self.parse_assignment(),
             other => panic!("expected statement found {:?}", other),
         }
@@ -204,75 +201,6 @@ impl Parser {
         }
 
         Statement::Continue
-    }
-    fn parse_ufn(&mut self, external: bool) -> Statement {
-        self.advance();
-
-        let name = match self.current() {
-            Token::Name(name) => {
-                self.advance();
-                name
-            }
-            _ => panic!("expected name"),
-        };
-
-        let return_count = match self.current() {
-            Token::Value(Value::Int(n)) => {
-                self.advance();
-                n as usize
-            }
-            _ => 0,
-        };
-
-        if external {
-            match self.current() {
-                Token::Semicolon => self.advance(),
-                _ => panic!("expected ';'"),
-            }
-
-            return Statement::Unfunction {
-                name,
-                return_count,
-                body: None,
-            };
-        }
-
-        match self.current() {
-            Token::LBrace => self.advance(),
-            _ => panic!("expected '{{'"),
-        }
-
-        let mut body = Vec::new();
-
-        while self.current() != Token::RBrace {
-            body.push(self.parse_statement());
-        }
-
-        self.advance();
-
-        Statement::Unfunction {
-            name,
-            body: Some(body),
-            return_count,
-        }
-    }
-    fn parse_call(&mut self) -> Statement {
-        self.advance();
-
-        let name = match self.current() {
-            Token::Name(name) => {
-                self.advance();
-                name
-            }
-            _ => panic!("expected name"),
-        };
-
-        match self.current() {
-            Token::Semicolon => self.advance(),
-            _ => panic!("expected ';'"),
-        }
-
-        Statement::Call { name }
     }
     fn parse_assignment(&mut self) -> Statement {
         let name = match self.current() {

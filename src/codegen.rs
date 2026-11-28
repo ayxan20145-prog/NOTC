@@ -16,18 +16,7 @@ pub fn compile(program: &Program) -> String {
 
     let strings = collect_strings(program);
 
-    let has_main = program.statements.iter().any(|s| match s {
-        Statement::Unfunction {
-            name,
-            body: Some(_),
-            ..
-        } => name == "main",
-        _ => false,
-    });
-
-    if has_main {
-        assembly.push_str("global _start\n");
-    }
+    assembly.push_str("global _start\n");
 
     assembly.push_str("section .data\n");
     for (i, s) in strings.iter().enumerate() {
@@ -38,14 +27,11 @@ pub fn compile(program: &Program) -> String {
 
     assembly.push_str("section .text\n");
 
-    if has_main {
-        assembly.push_str("_start:\n");
-        assembly.push_str("    push rbp\n");
-        assembly.push_str("    mov rbp, rsp\n");
+    assembly.push_str("_start:\n");
+    assembly.push_str("    push rbp\n");
+    assembly.push_str("    mov rbp, rsp\n");
 
-        assembly.push_str(&format!("    sub rsp, {}\n", stack_size));
-        assembly.push_str("    call __ufn_main\n");
-    }
+    assembly.push_str(&format!("    sub rsp, {}\n", stack_size));
 
     let mut label_id: usize = 0;
     let mut current_loop: Option<usize> = None;
@@ -60,13 +46,11 @@ pub fn compile(program: &Program) -> String {
         );
     }
 
-    if has_main {
-        assembly.push_str("    pop rdi\n");
-        assembly.push_str("    mov rsp, rbp\n");
-        assembly.push_str("    pop rbp\n");
-        assembly.push_str("    mov rax, 60\n");
-        assembly.push_str("    syscall\n");
-    }
+    assembly.push_str("    mov rsp, rbp\n");
+    assembly.push_str("    pop rbp\n");
+    assembly.push_str("    mov rax, 60\n");
+    assembly.push_str("    xor rdi, rdi\n");
+    assembly.push_str("    syscall\n");
 
     assembly.push_str("print:\n");
     assembly.push_str(".loop:\n");
@@ -179,41 +163,6 @@ fn compile_statement(
         Statement::Continue => {
             let id = current_loop.expect("continue outside loop\n");
             assembly.push_str(&format!("    jmp .__while_start_{}\n", id));
-        }
-        Statement::Unfunction {
-            name,
-            return_count,
-            body: Some(body),
-        } => {
-            assembly.push_str(&format!("global __ufn_{}\n", name));
-            let id = *label_id;
-            *label_id += 1;
-
-            assembly.push_str(&format!("    jmp __ufn_end_{}\n", id));
-            assembly.push_str(&format!("    __ufn_{}:\n", name));
-
-            for statement in body {
-                compile_statement(
-                    assembly,
-                    statement,
-                    variables,
-                    strings,
-                    label_id,
-                    current_loop,
-                );
-            }
-
-            emit_epilogue(assembly, *return_count);
-
-            assembly.push_str(&format!("    __ufn_end_{}:\n", id));
-        }
-        Statement::Unfunction {
-            body: None, name, ..
-        } => {
-            assembly.push_str(&format!("extern __ufn_{}\n", name));
-        }
-        Statement::Call { name } => {
-            assembly.push_str(&format!("    call __ufn_{}\n", name));
         }
         Statement::Assignment { name, value } => {
             compile_expression(assembly, value, variables, strings);
@@ -341,11 +290,6 @@ fn collect_variables(
             Statement::While { body, .. } => {
                 collect_variables(body, variables, offset);
             }
-            Statement::Unfunction {
-                body: Some(body), ..
-            } => {
-                collect_variables(body, variables, offset);
-            }
             _ => {}
         }
     }
@@ -389,37 +333,7 @@ fn actually_collect_strings(statements: &[Statement], strings: &mut Vec<Vec<u8>>
             Statement::While { body, .. } => {
                 actually_collect_strings(body, strings);
             }
-            Statement::Unfunction {
-                body: Some(body), ..
-            } => {
-                actually_collect_strings(body, strings);
-            }
             _ => {}
         }
     }
-}
-
-fn emit_epilogue(assembly: &mut String, n: usize) {
-    const REGS: [&str; 8] = ["r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"];
-    if n > 8 {
-        panic!("too many return values (max 8)");
-    }
-
-    if n == 0 {
-        assembly.push_str("    ret\n");
-        return;
-    }
-
-    for i in 0..n {
-        assembly.push_str(&format!("    pop {}\n", REGS[i]));
-    }
-
-    assembly.push_str("    pop rcx\n");
-
-    for i in (0..n).rev() {
-        assembly.push_str(&format!("    push {}\n", REGS[i]));
-    }
-
-    assembly.push_str("    push rcx\n");
-    assembly.push_str("    ret\n");
 }
