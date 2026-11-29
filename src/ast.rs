@@ -33,6 +33,15 @@ pub enum Statement {
         name: String,
         value: Expression,
     },
+    Function {
+        name: String,
+        params: Vec<(Type, String)>,
+        ret_type: Type,
+        body: Vec<Statement>,
+    },
+    Return {
+        value: Expression,
+    },
 }
 
 #[derive(Debug)]

@@ -5,6 +5,9 @@ use crate::{
     token::{Token, Type, Value},
 };
 
+const ARGS64: &[&str] = &["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
+const ARGS8: &[&str] = &["dil", "sil", "dl", "cl", "r8b", "r9b"];
+
 pub fn compile(program: &Program) -> String {
     let mut assembly = String::new();
     let mut variables: HashMap<String, (i32, Type)> = HashMap::new();
@@ -30,8 +33,13 @@ pub fn compile(program: &Program) -> String {
     assembly.push_str("_start:\n");
     assembly.push_str("    push rbp\n");
     assembly.push_str("    mov rbp, rsp\n");
-
     assembly.push_str(&format!("    sub rsp, {}\n", stack_size));
+    assembly.push_str("    call main\n");
+    assembly.push_str("    mov rsp, rbp\n");
+    assembly.push_str("    pop rbp\n");
+    assembly.push_str("    mov rdi, rax\n");
+    assembly.push_str("    mov rax, 60\n");
+    assembly.push_str("    syscall\n");
 
     let mut label_id: usize = 0;
     let mut current_loop: Option<usize> = None;
@@ -45,12 +53,6 @@ pub fn compile(program: &Program) -> String {
             &mut current_loop,
         );
     }
-
-    assembly.push_str("    mov rsp, rbp\n");
-    assembly.push_str("    pop rbp\n");
-    assembly.push_str("    mov rax, 60\n");
-    assembly.push_str("    xor rdi, rdi\n");
-    assembly.push_str("    syscall\n");
 
     assembly.push_str("print:\n");
     assembly.push_str(".loop:\n");
@@ -178,6 +180,32 @@ fn compile_statement(
                 Type::Bool => assembly.push_str(&format!("    mov [rbp - {}], al\n", off)),
             }
         }
+        Statement::Function {
+            name, params, body, ..
+        } => {
+            assembly.push_str(&format!("{}:\n", name));
+
+            for (i, (ptype, pname)) in params.iter().enumerate() {
+                let (off, _) = variables[pname];
+                match ptype {
+                    Type::Int | Type::Str => {
+                        assembly.push_str(&format!("    mov [rbp - {}], {}\n", off, ARGS64[i]))
+                    }
+                    Type::Char | Type::Bool => {
+                        assembly.push_str(&format!("    mov [rbp - {}], {}\n", off, ARGS8[i]))
+                    }
+                }
+            }
+
+            for statement in body {
+                compile_statement(assembly, statement, variables, strings, label_id, &mut None);
+            }
+            assembly.push_str("    ret\n");
+        }
+        Statement::Return { value } => {
+            compile_expression(assembly, value, variables, strings);
+            assembly.push_str("    ret\n");
+        }
     }
 }
 
@@ -290,6 +318,13 @@ fn collect_variables(
             Statement::While { body, .. } => {
                 collect_variables(body, variables, offset);
             }
+            Statement::Function { params, body, .. } => {
+                for (ptype, pname) in params {
+                    *offset += 8;
+                    variables.insert(pname.clone(), (*offset, ptype.clone()));
+                }
+                collect_variables(body, variables, offset);
+            }
             _ => {}
         }
     }
@@ -331,6 +366,9 @@ fn actually_collect_strings(statements: &[Statement], strings: &mut Vec<Vec<u8>>
                 }
             }
             Statement::While { body, .. } => {
+                actually_collect_strings(body, strings);
+            }
+            Statement::Function { body, .. } => {
                 actually_collect_strings(body, strings);
             }
             _ => {}

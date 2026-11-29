@@ -15,6 +15,8 @@ static KEYWORDS: &[(&str, Token)] = &[
     ("while", Token::While),
     ("break", Token::Break),
     ("continue", Token::Continue),
+    ("fn", Token::Fn),
+    ("return", Token::Return),
 ];
 
 pub fn check_keyword(name: &str) -> Option<Token> {
@@ -42,8 +44,12 @@ pub enum Token {
     EqualEqual,
     NotEqual,
 
+    LParen,
+    RParen,
     LBrace,
     RBrace,
+    Comma,
+    Semicolon,
 
     If,
     Else,
@@ -53,8 +59,9 @@ pub enum Token {
     While,
     Break,
     Continue,
+    Fn,
+    Return,
 
-    Semicolon,
     Eof,
 }
 

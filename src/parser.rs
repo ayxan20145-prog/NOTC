@@ -32,6 +32,8 @@ impl Parser {
             Token::Break => self.parse_break(),
             Token::Continue => self.parse_continue(),
             Token::Name(_) => self.parse_assignment(),
+            Token::Fn => self.parse_fn(),
+            Token::Return => self.parse_return(),
             other => panic!("expected statement found {:?}", other),
         }
     }
@@ -224,6 +226,89 @@ impl Parser {
         }
 
         Statement::Assignment { name, value }
+    }
+    fn parse_fn(&mut self) -> Statement {
+        self.advance();
+
+        let name = match self.current() {
+            Token::Name(name) => {
+                self.advance();
+                name
+            }
+            _ => panic!("expected name"),
+        };
+
+        match self.current() {
+            Token::LParen => self.advance(),
+            _ => panic!("expected '('"),
+        }
+
+        let mut params = Vec::new();
+
+        while self.current() != Token::RParen {
+            let ptype = match self.current() {
+                Token::Type(t) => {
+                    self.advance();
+                    t
+                }
+                _ => panic!("expected type"),
+            };
+            let pname = match self.current() {
+                Token::Name(name) => {
+                    self.advance();
+                    name
+                }
+                _ => panic!("expected type"),
+            };
+            params.push((ptype, pname));
+            if self.current() == Token::Comma {
+                self.advance();
+            }
+        }
+        self.advance();
+        if params.len() > 6 {
+            panic!("max 6 params");
+        }
+
+        let ret_type = match self.current() {
+            Token::Type(t) => {
+                self.advance();
+                t
+            }
+            _ => panic!("expected type"),
+        };
+
+        match self.current() {
+            Token::LBrace => self.advance(),
+            _ => panic!("expected '{{'"),
+        }
+
+        let mut body = Vec::new();
+
+        while self.current() != Token::RBrace {
+            body.push(self.parse_statement());
+        }
+
+        self.advance();
+
+        Statement::Function {
+            name,
+            params,
+            ret_type,
+            body,
+        }
+    }
+    fn parse_return(&mut self) -> Statement {
+        self.advance();
+
+        let value = self.parse_expression();
+
+        match self.current() {
+            Token::Semicolon => self.advance(),
+            _ => panic!("expected ';'"),
+        }
+
+        Statement::Return { value }
     }
     fn parse_expression(&mut self) -> Expression {
         let mut left = match self.current() {
